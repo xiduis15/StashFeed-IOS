@@ -10,6 +10,11 @@ final class PlayerObserver: ObservableObject {
     @Published var progressFraction: Double = 0
     @Published var errorMessage: String?
 
+    /// Time really spent playing (pauses, buffering and seeks excluded) and last known position.
+    private var watchedSeconds: Double = 0
+    private var positionSeconds: Double = 0
+    private var lastTick: Date?
+
     private weak var player: AVPlayer?
     private var timeControlObservation: NSKeyValueObservation?
     private var itemStatusObservation: NSKeyValueObservation?
@@ -36,10 +41,35 @@ final class PlayerObserver: ObservableObject {
 
         let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
         timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            self?.trackWatchTime(at: time)
             guard let duration = knownDuration ?? player.currentItem?.duration.seconds,
                   duration.isFinite, duration > 0 else { return }
             self?.progressFraction = min(max(time.seconds / duration, 0), 1)
         }
+    }
+
+    private func trackWatchTime(at time: CMTime) {
+        guard player?.timeControlStatus == .playing else {
+            lastTick = nil
+            return
+        }
+        let now = Date()
+        if let lastTick {
+            // Ticks come every 0.25s while playing - the cap ignores any longer gap.
+            watchedSeconds += min(now.timeIntervalSince(lastTick), 1)
+        }
+        lastTick = now
+        if time.seconds.isFinite { positionSeconds = time.seconds }
+    }
+
+    /// Returns what was watched since the last call and resets it, nil if nothing was.
+    func takeActivity() -> (position: Double, watched: Double)? {
+        guard watchedSeconds > 0 else { return nil }
+        defer {
+            watchedSeconds = 0
+            lastTick = nil
+        }
+        return (positionSeconds, watchedSeconds)
     }
 
     func detach() {

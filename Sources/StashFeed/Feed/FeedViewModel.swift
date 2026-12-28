@@ -7,6 +7,8 @@ import Foundation
 final class FeedViewModel: ObservableObject {
     @Published private(set) var scenes: [FeedScene] = []
     @Published private(set) var isLoadingMore = false
+    /// The server has no more scenes for this filter - with an empty list, "no results".
+    @Published private(set) var endReached = false
     @Published var errorMessage: String?
     @Published var randomStartEnabled: Bool
     @Published var isMuted: Bool
@@ -18,7 +20,8 @@ final class FeedViewModel: ObservableObject {
     private let session: StashSession
     private let settingsStore: ServerSettingsStore
     private var nextPage = 1
-    private var endReached = false
+    /// Bumped on every restart so a page still in flight for the previous filter is dropped.
+    private var loadGeneration = 0
 
     init(session: StashSession, settingsStore: ServerSettingsStore) {
         self.session = session
@@ -73,6 +76,8 @@ final class FeedViewModel: ObservableObject {
     /// or sort changes, so the wall doesn't show a mix of scenes matching two different
     /// filters/sorts.
     private func restartFeed() {
+        loadGeneration += 1
+        isLoadingMore = false
         scenes = []
         nextPage = 1
         endReached = false
@@ -84,6 +89,7 @@ final class FeedViewModel: ObservableObject {
         guard !endReached, !isLoadingMore else { return }
         isLoadingMore = true
         errorMessage = nil
+        let generation = loadGeneration
         Task {
             do {
                 let newScenes = try await session.feedRepository.loadPage(
@@ -91,6 +97,7 @@ final class FeedViewModel: ObservableObject {
                     sort: sortOption,
                     filter: filter
                 )
+                guard generation == loadGeneration else { return }
                 if newScenes.isEmpty {
                     endReached = true
                 } else {
@@ -98,6 +105,7 @@ final class FeedViewModel: ObservableObject {
                     scenes.append(contentsOf: newScenes)
                 }
             } catch {
+                guard generation == loadGeneration else { return }
                 errorMessage = error.localizedDescription
             }
             isLoadingMore = false

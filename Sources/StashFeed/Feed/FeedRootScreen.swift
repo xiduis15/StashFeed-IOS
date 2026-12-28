@@ -136,6 +136,9 @@ struct FeedRootScreen: View {
                 Text(errorMessage)
                     .foregroundColor(.white)
                     .padding(24)
+            } else if viewModel.endReached {
+                Text("Aucun résultat")
+                    .foregroundColor(.white)
             } else {
                 ProgressView()
                     .tint(.white)

@@ -157,6 +157,7 @@ struct FeedVideoPage: View {
             }
         }
         .onDisappear {
+            saveWatchedActivity()
             observer.detach()
         }
         .onChange(of: isActive) { _, active in
@@ -164,10 +165,7 @@ struct FeedVideoPage: View {
                 player.play()
             } else {
                 player.pause()
-                let positionSeconds = player.currentTime().seconds
-                if positionSeconds.isFinite, positionSeconds > 0 {
-                    onSaveActivity(positionSeconds, scene.durationSeconds ?? 0)
-                }
+                saveWatchedActivity()
             }
         }
         .task(id: isActive) {
@@ -191,6 +189,13 @@ struct FeedVideoPage: View {
             }
             pauseIndicatorPhase = .corner
         }
+    }
+
+    /// Stash *adds* playDuration to the scene's total, so it must be the time really watched,
+    /// not the video's length.
+    private func saveWatchedActivity() {
+        guard let activity = observer.takeActivity() else { return }
+        onSaveActivity(activity.position, activity.watched)
     }
 
     private var actionColumn: some View {
