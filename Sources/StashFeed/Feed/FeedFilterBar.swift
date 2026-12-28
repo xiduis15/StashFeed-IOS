@@ -38,7 +38,7 @@ struct FeedFilterBar: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.white.opacity(0.6))
-                TextField("Titre...", text: $titleText)
+                TextField("Rechercher...", text: $titleText)
                     .foregroundColor(.white)
                     .autocorrectionDisabled()
                 if !titleText.isEmpty {

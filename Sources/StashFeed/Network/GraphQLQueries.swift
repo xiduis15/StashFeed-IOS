@@ -12,10 +12,11 @@ enum GraphQLQueries {
           $perPage: Int!
           $sort: String!
           $direction: SortDirectionEnum!
+          $q: String
           $sceneFilter: SceneFilterType
         ) {
           findScenes(
-            filter: { page: $page, per_page: $perPage, sort: $sort, direction: $direction }
+            filter: { q: $q, page: $page, per_page: $perPage, sort: $sort, direction: $direction }
             scene_filter: $sceneFilter
           ) {
             count

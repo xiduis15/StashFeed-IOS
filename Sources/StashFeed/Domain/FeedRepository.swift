@@ -31,6 +31,12 @@ final class FeedRepository {
             "sort": sort.field ?? "random_\(seed)",
             "direction": sort.direction,
         ]
+        // Stash's own search (title, file path, details...) needs every word to match. The
+        // "title INCLUDES" filter would return scenes matching any single word.
+        let search = filter.titleQuery.trimmingCharacters(in: .whitespaces)
+        if !search.isEmpty {
+            variables["q"] = search
+        }
         if let sceneFilter = Self.sceneFilterDict(filter) {
             variables["sceneFilter"] = sceneFilter
         }
@@ -66,11 +72,8 @@ final class FeedRepository {
     /// when the filter is empty, so the `$sceneFilter` GraphQL variable is omitted entirely
     /// rather than sent as an all-null object.
     private static func sceneFilterDict(_ filter: SceneFeedFilter) -> [String: Any]? {
-        guard !filter.isEmpty else { return nil }
+        guard filter.tag != nil || filter.performer != nil else { return nil }
         var dict: [String: Any] = [:]
-        if !filter.titleQuery.isEmpty {
-            dict["title"] = ["value": filter.titleQuery, "modifier": "INCLUDES"]
-        }
         if let tag = filter.tag {
             dict["tags"] = ["value": [tag.id], "modifier": "INCLUDES"]
         }
