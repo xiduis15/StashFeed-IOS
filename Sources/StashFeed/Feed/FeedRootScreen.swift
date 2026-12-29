@@ -68,8 +68,10 @@ struct FeedRootScreen: View {
                                 scenes: viewModel.scenes,
                                 isLoadingMore: viewModel.isLoadingMore,
                                 urlSession: viewModel.playerPool.urlSession,
+                                discreet: viewModel.discreet,
                                 returnTo: lastPlayedIndex,
                                 onSceneTap: { index in
+                                    guard !viewModel.discreet else { return }
                                     lastPlayedIndex = index
                                     path.append(index)
                                 },
@@ -173,6 +175,16 @@ struct FeedRootScreen: View {
             Text(appVersionText)
 
             Divider()
+
+            Button {
+                if !viewModel.discreet { path = NavigationPath() }
+                viewModel.toggleDiscreet()
+            } label: {
+                Label(
+                    viewModel.discreet ? "Mode discret : activé" : "Mode discret : désactivé",
+                    systemImage: "eye.slash"
+                )
+            }
 
             Button {
                 viewModel.toggleRandomStart()

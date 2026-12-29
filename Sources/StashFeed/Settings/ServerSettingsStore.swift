@@ -8,6 +8,7 @@ final class ServerSettingsStore: ObservableObject {
     private let baseURLKey = "base_url"
     private let randomStartKey = "random_start_enabled"
     private let isMutedKey = "is_muted"
+    private let discreetKey = "discreet_mode"
     private let autoAdvanceKey = "auto_advance"
     private let prioritizeCurrentKey = "prioritize_current"
     private let techOverlayKey = "tech_overlay"
@@ -55,6 +56,12 @@ final class ServerSettingsStore: ObservableObject {
     func setMuted(_ muted: Bool) {
         isMuted = muted
         defaults.set(muted, forKey: isMutedKey)
+    }
+
+    /// Wall blurred, titles hidden, and no video can be started.
+    var discreet: Bool {
+        get { defaults.bool(forKey: discreetKey) }
+        set { defaults.set(newValue, forKey: discreetKey) }
     }
 
     /// Go on to the next video at the end of one, instead of looping it.

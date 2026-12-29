@@ -12,6 +12,7 @@ final class FeedViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var randomStartEnabled: Bool
     @Published var isMuted: Bool
+    @Published private(set) var discreet: Bool
     @Published private(set) var autoAdvance: Bool
     @Published private(set) var prioritizeCurrent: Bool
     @Published private(set) var techOverlay: Bool
@@ -35,6 +36,7 @@ final class FeedViewModel: ObservableObject {
         self.playerPool.randomStartEnabled = settingsStore.randomStartEnabled
         self.isMuted = settingsStore.isMuted
         self.playerPool.isMuted = settingsStore.isMuted
+        self.discreet = settingsStore.discreet
         self.autoAdvance = settingsStore.autoAdvance
         self.playerPool.autoAdvance = settingsStore.autoAdvance
         self.prioritizeCurrent = settingsStore.prioritizeCurrent
@@ -58,6 +60,11 @@ final class FeedViewModel: ObservableObject {
         isMuted = newValue
         playerPool.isMuted = newValue
         settingsStore.setMuted(newValue)
+    }
+
+    func toggleDiscreet() {
+        discreet.toggle()
+        settingsStore.discreet = discreet
     }
 
     func toggleAutoAdvance() {

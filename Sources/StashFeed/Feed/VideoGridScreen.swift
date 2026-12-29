@@ -12,6 +12,8 @@ struct VideoGridScreen: View {
     let scenes: [FeedScene]
     let isLoadingMore: Bool
     let urlSession: URLSession
+    /// Blurs the pictures and hides the titles.
+    let discreet: Bool
     /// Scrolls to this scene when it changes while the wall is hidden by the full-screen feed.
     let returnTo: Int?
     let onSceneTap: (Int) -> Void
@@ -31,7 +33,7 @@ struct VideoGridScreen: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: spacing) {
                     ForEach(Array(scenes.enumerated()), id: \.element.id) { index, scene in
-                        GridThumbnail(scene: scene, urlSession: urlSession, size: itemSize)
+                        GridThumbnail(scene: scene, urlSession: urlSession, size: itemSize, discreet: discreet)
                             .onTapGesture { onSceneTap(index) }
                             .onAppear {
                                 if index >= scenes.count - 6 {
@@ -61,14 +63,16 @@ private struct GridThumbnail: View {
     let scene: FeedScene
     let urlSession: URLSession
     let size: CGFloat
+    let discreet: Bool
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             Color.gray.opacity(0.3)
             AuthenticatedAsyncImage(url: scene.posterURL, urlSession: urlSession, contentMode: .fill)
                 .frame(width: size, height: size)
+                .blur(radius: discreet ? 28 : 0, opaque: true)
             LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
-            Text(scene.title)
+            Text(discreet ? "" : scene.title)
                 .font(.caption2)
                 .foregroundColor(.white)
                 .lineLimit(1)
