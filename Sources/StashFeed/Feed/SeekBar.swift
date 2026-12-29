@@ -19,6 +19,13 @@ struct SeekBar: View {
     private let previewWidth: CGFloat = 176
     private let previewHeight: CGFloat = 99
 
+    /// Follows the finger without leaving the screen.
+    private func previewCenter(barWidth: CGFloat) -> CGFloat {
+        let margin: CGFloat = previewWidth / 2 + 8
+        let finger: CGFloat = barWidth * CGFloat(displayFraction)
+        return min(max(finger, margin), barWidth - margin)
+    }
+
     private var previewImage: UIImage? {
         guard let durationSeconds else { return nil }
         return sprites?.image(at: durationSeconds * dragFraction)
@@ -54,10 +61,7 @@ struct SeekBar: View {
                             .frame(width: previewWidth, height: previewHeight)
                             .cornerRadius(6)
                             .position(
-                                x: min(
-                                    max(geometry.size.width * displayFraction, previewWidth / 2 + 8),
-                                    geometry.size.width - previewWidth / 2 - 8
-                                ),
+                                x: previewCenter(barWidth: geometry.size.width),
                                 y: -thumbLift - 34 - previewHeight / 2
                             )
                     }

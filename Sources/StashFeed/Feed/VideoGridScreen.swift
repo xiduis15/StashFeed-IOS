@@ -76,7 +76,7 @@ private struct GridThumbnail: View {
             if let position = scene.resumePositionSeconds, let duration = scene.durationSeconds {
                 Rectangle()
                     .fill(Color.white)
-                    .frame(width: size * position / duration, height: 2)
+                    .frame(width: size * CGFloat(position / duration), height: 2)
             }
         }
         .frame(width: size, height: size)
