@@ -11,11 +11,16 @@ struct FeedPagerScreen: View {
     let playerPool: FeedPlayerPool
     let urlSession: URLSession
     let isMuted: Bool
+    let showTechOverlay: Bool
     let onLike: (String) -> Void
     let onDecrementLike: (String) -> Void
     let onToggleMute: () -> Void
-    let onSaveActivity: (String, Double, Double) -> Void
+    let onSaveActivity: (String, Double?, Double) -> Void
     let onPlayCounted: (String) -> Void
+    let onToggleReview: (String, Double) -> Void
+    let onPerformerTap: (LibraryOption) -> Void
+    /// Leaving for the wall, which goes back to this scene.
+    let onClosed: (Int) -> Void
     let onApproachingEnd: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -33,11 +38,14 @@ struct FeedPagerScreen: View {
                             playerPool: playerPool,
                             urlSession: urlSession,
                             isMuted: isMuted,
+                            showTechOverlay: showTechOverlay,
                             onLike: { onLike(scene.id) },
                             onDecrementLike: { onDecrementLike(scene.id) },
                             onToggleMute: onToggleMute,
                             onSaveActivity: { resume, duration in onSaveActivity(scene.id, resume, duration) },
-                            onPlayCounted: { onPlayCounted(scene.id) }
+                            onPlayCounted: { onPlayCounted(scene.id) },
+                            onToggleReview: { position in onToggleReview(scene.id, position) },
+                            onPerformerTap: onPerformerTap
                         )
                         .containerRelativeFrame(.vertical)
                         .id(index)
@@ -50,7 +58,6 @@ struct FeedPagerScreen: View {
             .ignoresSafeArea()
 
             Button {
-                playerPool.releaseAll()
                 dismiss()
             } label: {
                 Image(systemName: "chevron.left")
@@ -65,13 +72,23 @@ struct FeedPagerScreen: View {
             scrollPosition = startIndex
         }
         .onDisappear {
+            if let scrollPosition { onClosed(scrollPosition) }
+            playerPool.onEnded = nil
             playerPool.releaseAll()
         }
         .onChange(of: scrollPosition) { _, newValue in
             guard let newValue else { return }
-            playerPool.trimAround(currentIndex: newValue)
+            playerPool.prepareNeighbours(of: newValue, scenes: scenes)
             if newValue >= scenes.count - 3 {
                 onApproachingEnd(newValue)
+            }
+        }
+        // Again whenever a new page of scenes comes in, as the closure holds on to the list.
+        .onChange(of: scenes.count, initial: true) { _, count in
+            playerPool.onEnded = { index in
+                guard index + 1 < count else { return false }
+                withAnimation { scrollPosition = index + 1 }
+                return true
             }
         }
         .toolbar(.hidden, for: .navigationBar)

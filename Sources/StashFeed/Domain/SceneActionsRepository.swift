@@ -39,15 +39,13 @@ final class SceneActionsRepository {
         return data.sceneAddPlay.count
     }
 
-    /// Persists playback position so the scene can resume where the user left off.
-    func saveActivity(sceneId: String, resumeTimeSeconds: Double, playDurationSeconds: Double) async throws {
+    /// Persists the time watched and, unless nil, the position to resume from.
+    func saveActivity(sceneId: String, resumeTimeSeconds: Double?, playDurationSeconds: Double) async throws {
+        var variables: [String: Any] = ["id": sceneId, "playDuration": playDurationSeconds]
+        if let resumeTimeSeconds { variables["resumeTime"] = resumeTimeSeconds }
         _ = try await client.execute(
             query: GraphQLQueries.sceneSaveActivity,
-            variables: [
-                "id": sceneId,
-                "resumeTime": resumeTimeSeconds,
-                "playDuration": playDurationSeconds,
-            ],
+            variables: variables,
             as: SceneSaveActivityData.self
         )
     }

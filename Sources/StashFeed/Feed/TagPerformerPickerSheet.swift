@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Search-with-autocomplete sheet reused for both tag and performer filtering - queries
-/// Stash's findTags/findPerformers (via the closure passed in) as the user types, debounced
+/// Search-with-autocomplete sheet reused for tag, performer and studio filtering - queries
+/// Stash (via the closure passed in) as the user types, debounced
 /// the same way as the title field in FeedFilterBar.
 struct TagPerformerPickerSheet: View {
     let kind: LibraryPickerKind

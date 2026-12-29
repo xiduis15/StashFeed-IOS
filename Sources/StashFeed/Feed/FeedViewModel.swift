@@ -12,8 +12,11 @@ final class FeedViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var randomStartEnabled: Bool
     @Published var isMuted: Bool
-    @Published private(set) var filter = SceneFeedFilter()
-    @Published private(set) var sortOption: SceneSortOption = .random
+    @Published private(set) var autoAdvance: Bool
+    @Published private(set) var prioritizeCurrent: Bool
+    @Published private(set) var techOverlay: Bool
+    @Published private(set) var filter: SceneFeedFilter
+    @Published private(set) var sortOption: SceneSortOption
 
     let playerPool: FeedPlayerPool
 
@@ -22,6 +25,7 @@ final class FeedViewModel: ObservableObject {
     private var nextPage = 1
     /// Bumped on every restart so a page still in flight for the previous filter is dropped.
     private var loadGeneration = 0
+    private var reviewChanges = Set<String>()
 
     init(session: StashSession, settingsStore: ServerSettingsStore) {
         self.session = session
@@ -31,6 +35,14 @@ final class FeedViewModel: ObservableObject {
         self.playerPool.randomStartEnabled = settingsStore.randomStartEnabled
         self.isMuted = settingsStore.isMuted
         self.playerPool.isMuted = settingsStore.isMuted
+        self.autoAdvance = settingsStore.autoAdvance
+        self.playerPool.autoAdvance = settingsStore.autoAdvance
+        self.prioritizeCurrent = settingsStore.prioritizeCurrent
+        self.playerPool.prioritizeCurrent = settingsStore.prioritizeCurrent
+        self.techOverlay = settingsStore.techOverlay
+        let saved = settingsStore.savedWall
+        self.filter = saved.filter
+        self.sortOption = saved.sort
         loadNextPage()
     }
 
@@ -48,10 +60,42 @@ final class FeedViewModel: ObservableObject {
         settingsStore.setMuted(newValue)
     }
 
-    func updateFilter(_ newFilter: SceneFeedFilter) {
+    func toggleAutoAdvance() {
+        autoAdvance.toggle()
+        playerPool.autoAdvance = autoAdvance
+        settingsStore.autoAdvance = autoAdvance
+    }
+
+    func togglePrioritizeCurrent() {
+        prioritizeCurrent.toggle()
+        playerPool.prioritizeCurrent = prioritizeCurrent
+        settingsStore.prioritizeCurrent = prioritizeCurrent
+    }
+
+    func toggleTechOverlay() {
+        techOverlay.toggle()
+        settingsStore.techOverlay = techOverlay
+    }
+
+    /// `remember` is false for a passing visit (a performer's scenes) that keeps the saved filters.
+    func updateFilter(_ newFilter: SceneFeedFilter, remember: Bool = true) {
         guard newFilter != filter else { return }
         filter = newFilter
+        if remember { saveWall() }
         restartFeed()
+    }
+
+    func updateTitleQuery(_ query: String) {
+        var updated = filter
+        updated.titleQuery = query
+        updateFilter(updated)
+    }
+
+    private func saveWall() {
+        // The text search isn't kept: it would be a surprise the next day.
+        var saved = filter
+        saved.titleQuery = ""
+        settingsStore.savedWall = SavedWall(filter: saved, sort: sortOption)
     }
 
     func updateSort(_ newSort: SceneSortOption) {
@@ -61,6 +105,7 @@ final class FeedViewModel: ObservableObject {
         // other sort is deterministic, so re-picking an unchanged one would be a no-op reload.
         guard newSort != sortOption || newSort == .random else { return }
         sortOption = newSort
+        saveWall()
         restartFeed()
     }
 
@@ -70,6 +115,10 @@ final class FeedViewModel: ObservableObject {
 
     func searchPerformers(query: String) async -> [LibraryOption] {
         (try? await session.feedRepository.searchPerformers(query: query)) ?? []
+    }
+
+    func searchStudios(query: String) async -> [LibraryOption] {
+        (try? await session.feedRepository.searchStudios(query: query)) ?? []
     }
 
     /// Clears the current page/scene list and starts loading fresh - used whenever the filter
@@ -102,7 +151,10 @@ final class FeedViewModel: ObservableObject {
                     endReached = true
                 } else {
                     nextPage += 1
-                    scenes.append(contentsOf: newScenes)
+                    // Views and O counts change the order while scrolling: the same scene can come
+                    // back on a later page, and the wall needs unique ids.
+                    var known = Set(scenes.map(\.id))
+                    scenes.append(contentsOf: newScenes.filter { known.insert($0.id).inserted })
                 }
             } catch {
                 guard generation == loadGeneration else { return }
@@ -139,7 +191,27 @@ final class FeedViewModel: ObservableObject {
         }
     }
 
-    /// Called once a scene has been on screen for more than 10 seconds -> counts as a view.
+    /// Adds the scene to the "À revoir" list at this position, or takes it off.
+    func toggleReview(sceneId: String, positionSeconds: Double) {
+        guard let markers = scenes.first(where: { $0.id == sceneId })?.reviewMarkerIds,
+              reviewChanges.insert(sceneId).inserted else { return }
+        Task {
+            defer { reviewChanges.remove(sceneId) }
+            do {
+                var remaining: [String] = []
+                if markers.isEmpty {
+                    remaining = [try await session.feedRepository.addToReview(sceneId: sceneId, positionSeconds: positionSeconds)]
+                } else {
+                    for marker in markers { try await session.feedRepository.removeMarker(id: marker) }
+                }
+                updateScene(sceneId) { $0.reviewMarkerIds = remaining }
+            } catch {
+                // The icon only changes once Stash has confirmed.
+            }
+        }
+    }
+
+    /// Called once a scene has really played for 10 seconds -> counts as a view.
     func countPlay(sceneId: String) {
         updateScene(sceneId) { $0.playCount += 1 }
         Task {
@@ -147,7 +219,8 @@ final class FeedViewModel: ObservableObject {
         }
     }
 
-    func saveActivity(sceneId: String, resumeTimeSeconds: Double, playDurationSeconds: Double) {
+    func saveActivity(sceneId: String, resumeTimeSeconds: Double?, playDurationSeconds: Double) {
+        if let resumeTimeSeconds { updateScene(sceneId) { $0.resumeTimeSeconds = resumeTimeSeconds } }
         Task {
             try? await session.actionsRepository.saveActivity(
                 sceneId: sceneId,

@@ -3,7 +3,7 @@ import Foundation
 /// Sort applied to the video wall. `.random` is handled separately by FeedRepository
 /// (stable `random_<seed>` sort, reused across pages); every other case maps directly to a
 /// Stash `sort` field + `direction`, both verified against `pkg/sqlite/scene.go`.
-enum SceneSortOption: CaseIterable, Hashable {
+enum SceneSortOption: String, Codable, CaseIterable, Hashable {
     case random
     case dateAddedDesc
     case dateAddedAsc

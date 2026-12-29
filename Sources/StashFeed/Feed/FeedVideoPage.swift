@@ -8,7 +8,7 @@ private enum PauseIndicatorPhase: Equatable {
 }
 
 /// One full-screen item of the feed: video player + poster + O-count/mute controls + progress
-/// bar. Mirrors FeedVideoPage.kt (minus the tap-zone/O-count-buttons rework, iOS-only so far).
+/// bar. Mirrors FeedVideoPage.kt.
 struct FeedVideoPage: View {
     let scene: FeedScene
     let isActive: Bool
@@ -16,11 +16,14 @@ struct FeedVideoPage: View {
     let playerPool: FeedPlayerPool
     let urlSession: URLSession
     let isMuted: Bool
+    let showTechOverlay: Bool
     let onLike: () -> Void
     let onDecrementLike: () -> Void
     let onToggleMute: () -> Void
-    let onSaveActivity: (Double, Double) -> Void
+    let onSaveActivity: (Double?, Double) -> Void
     let onPlayCounted: () -> Void
+    let onToggleReview: (Double) -> Void
+    let onPerformerTap: (LibraryOption) -> Void
 
     @StateObject private var observer = PlayerObserver()
     @State private var showLikeBurst = false
@@ -29,6 +32,11 @@ struct FeedVideoPage: View {
     @State private var showCropToggleBurst = false
     @State private var isCroppedToFill: Bool
     @State private var pauseIndicatorPhase: PauseIndicatorPhase = .hidden
+    @State private var sprites: SpriteSheet?
+    /// Where this page picked the video up, as long as "Depuis le début" is offered.
+    @State private var resumedFrom: Double?
+    @GestureState private var isHeld = false
+    @State private var releasedAt = Date.distantPast
 
     init(
         scene: FeedScene,
@@ -37,11 +45,14 @@ struct FeedVideoPage: View {
         playerPool: FeedPlayerPool,
         urlSession: URLSession,
         isMuted: Bool,
+        showTechOverlay: Bool,
         onLike: @escaping () -> Void,
         onDecrementLike: @escaping () -> Void,
         onToggleMute: @escaping () -> Void,
-        onSaveActivity: @escaping (Double, Double) -> Void,
-        onPlayCounted: @escaping () -> Void
+        onSaveActivity: @escaping (Double?, Double) -> Void,
+        onPlayCounted: @escaping () -> Void,
+        onToggleReview: @escaping (Double) -> Void,
+        onPerformerTap: @escaping (LibraryOption) -> Void
     ) {
         self.scene = scene
         self.isActive = isActive
@@ -49,15 +60,19 @@ struct FeedVideoPage: View {
         self.playerPool = playerPool
         self.urlSession = urlSession
         self.isMuted = isMuted
+        self.showTechOverlay = showTechOverlay
         self.onLike = onLike
         self.onDecrementLike = onDecrementLike
         self.onToggleMute = onToggleMute
         self.onSaveActivity = onSaveActivity
         self.onPlayCounted = onPlayCounted
+        self.onToggleReview = onToggleReview
+        self.onPerformerTap = onPerformerTap
         // Portrait videos start filling the screen (crop), landscape ones start fitted -
         // matches the previous fixed behaviour; the center double-tap (see `handleDoubleTap`)
         // now lets the viewer flip this per video.
         _isCroppedToFill = State(initialValue: scene.isPortrait)
+        _resumedFrom = State(initialValue: scene.resumePositionSeconds)
     }
 
     private var player: AVPlayer {
@@ -117,12 +132,26 @@ struct FeedVideoPage: View {
 
                 actionColumn
                 titleLabel
+                infoChips
+                    .padding(.bottom, geometry.safeAreaInsets.bottom + 60)
+                if isHeld {
+                    speedLabel
+                        .padding(.top, geometry.safeAreaInsets.top + 12)
+                }
+                if showTechOverlay, isActive {
+                    TechOverlay(scene: scene, player: player, pageIndex: pageIndex, playerPool: playerPool)
+                        .padding(.top, geometry.safeAreaInsets.top + 52)
+                        .padding(.leading, 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .allowsHitTesting(false)
+                }
 
                 VStack {
                     Spacer()
                     SeekBar(
                         progressFraction: observer.progressFraction,
-                        durationSeconds: scene.durationSeconds
+                        durationSeconds: scene.durationSeconds,
+                        sprites: sprites
                     ) { fraction in
                         seek(toFraction: fraction)
                     }
@@ -144,38 +173,65 @@ struct FeedVideoPage: View {
                 handleDoubleTap(at: location.x, width: geometry.size.width)
             }
             .onTapGesture(count: 1) {
+                // Lifting the finger after a long press isn't a tap.
+                guard Date().timeIntervalSince(releasedAt) > 0.3 else { return }
                 togglePlayPause()
             }
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.4)
+                    .sequenced(before: DragGesture(minimumDistance: 0))
+                    .updating($isHeld) { value, held, _ in
+                        if case .second(true, _) = value { held = true }
+                    }
+            )
         }
         .onAppear {
             observer.attach(to: player, knownDuration: scene.durationSeconds)
+            observer.onTenSecondsPlayed = onPlayCounted
             // .onChange(of: isActive) below only fires on a *change* - the very first page
             // (already active the moment it appears) would otherwise never get an initial
             // play() call, requiring a manual tap to start.
             if isActive {
-                player.play()
+                playerPool.play(index: pageIndex, scene: scene)
             }
         }
         .onDisappear {
             saveWatchedActivity()
             observer.detach()
         }
+        // Here rather than in onDisappear: the app is about to close (see AppState).
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            player.pause()
+            saveWatchedActivity()
+        }
         .onChange(of: isActive) { _, active in
             if active {
-                player.play()
+                playerPool.play(index: pageIndex, scene: scene)
             } else {
                 player.pause()
                 saveWatchedActivity()
             }
         }
         .task(id: isActive) {
-            guard isActive else { return }
+            guard isActive, sprites == nil else { return }
+            sprites = await SpriteSheet.load(scene: scene, urlSession: urlSession)
+        }
+        .task(id: isActive) {
+            guard isActive, resumedFrom != nil else { return }
             do {
-                try await Task.sleep(nanoseconds: 10_000_000_000)
+                try await Task.sleep(nanoseconds: 6_000_000_000)
             } catch {
                 return
             }
-            onPlayCounted()
+            resumedFrom = nil
+        }
+        .onChange(of: isHeld) { _, held in
+            if held {
+                if player.rate > 0 { player.rate = 2 }
+            } else {
+                releasedAt = Date()
+                if player.rate > 1 { player.rate = 1 }
+            }
         }
         // Auto-cancels (and never reaches the `.corner` transition) if pauseIndicatorPhase
         // changes before the 5s elapse - e.g. the viewer resumes playback, which resets it to
@@ -201,6 +257,16 @@ struct FeedVideoPage: View {
     private var actionColumn: some View {
         VStack(spacing: 8) {
             Spacer()
+
+            Button {
+                let position = player.currentTime().seconds
+                onToggleReview(position.isFinite ? max(position, 0) : 0)
+            } label: {
+                Image(systemName: scene.reviewMarkerIds.isEmpty ? "bookmark" : "bookmark.fill")
+                    .font(.title2)
+                    .foregroundColor(.white)
+            }
+            .padding(.bottom, 12)
 
             Button(action: onToggleMute) {
                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -238,6 +304,53 @@ struct FeedVideoPage: View {
         .padding(.trailing, 16)
     }
 
+    private var speedLabel: some View {
+        VStack {
+            Text("x2")
+                .font(.headline)
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.black.opacity(0.5)))
+            Spacer()
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// Just above the seek bar: where the video was picked up, and who is in it.
+    private var infoChips: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Spacer()
+            if let resumedFrom, isActive {
+                chip("Reprise à \(timeLabel(seconds: resumedFrom)) · Depuis le début") {
+                    self.resumedFrom = nil
+                    player.seek(to: .zero)
+                    observer.progressFraction = 0
+                }
+            }
+            HStack(spacing: 8) {
+                ForEach(scene.performers.prefix(3)) { performer in
+                    chip(performer.name) { onPerformerTap(performer) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .padding(.leading, 16)
+        .padding(.trailing, 80)
+    }
+
+    private func chip(_ text: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.caption)
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.black.opacity(0.45)))
+        }
+    }
+
     private var titleLabel: some View {
         VStack {
             Spacer()
@@ -266,14 +379,15 @@ struct FeedVideoPage: View {
         }
     }
 
-    /// Left third = -10s, right third = +10s, center third = flip crop/fit (see `init`).
+    /// Left third = -10s, right 40% = +10s (wide, to stay clear of the icons), center = flip
+    /// crop/fit (see `init`).
     /// The O-count +1 that used to live on the center double-tap is now the dedicated button
     /// in `actionColumn`.
     private func handleDoubleTap(at x: CGFloat, width: CGFloat) {
         if x < width / 3 {
             seek(by: -10)
             triggerBurst($showSeekBackward)
-        } else if x > width * 2 / 3 {
+        } else if x > width * 0.6 {
             seek(by: 10)
             triggerBurst($showSeekForward)
         } else {
@@ -287,7 +401,7 @@ struct FeedVideoPage: View {
             player.pause()
             pauseIndicatorPhase = .centered
         } else {
-            player.play()
+            playerPool.play(index: pageIndex, scene: scene)
             pauseIndicatorPhase = .hidden
         }
     }

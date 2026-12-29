@@ -3,11 +3,13 @@ import SwiftUI
 enum LibraryPickerKind: Identifiable, Equatable {
     case tag
     case performer
+    case studio
 
     var id: Int {
         switch self {
         case .tag: return 0
         case .performer: return 1
+        case .studio: return 2
         }
     }
 
@@ -15,6 +17,7 @@ enum LibraryPickerKind: Identifiable, Equatable {
         switch self {
         case .tag: return "Filtrer par tag"
         case .performer: return "Filtrer par performer"
+        case .studio: return "Filtrer par studio"
         }
     }
 }
@@ -26,11 +29,14 @@ struct FeedFilterBar: View {
     let filter: SceneFeedFilter
     let sortOption: SceneSortOption
     let onFilterChange: (SceneFeedFilter) -> Void
+    let onTitleChange: (String) -> Void
     let onSortChange: (SceneSortOption) -> Void
     let searchTags: (String) async -> [LibraryOption]
     let searchPerformers: (String) async -> [LibraryOption]
+    let searchStudios: (String) async -> [LibraryOption]
 
     @State private var titleText = ""
+    @State private var lastSentTitle = ""
     @State private var pickerKind: LibraryPickerKind?
 
     var body: some View {
@@ -54,22 +60,22 @@ struct FeedFilterBar: View {
             .padding(.vertical, 8)
             .background(Color.white.opacity(0.12))
             .cornerRadius(10)
+            // Leaves room for the "..." menu FeedRootScreen draws over the top-right corner.
+            .padding(.trailing, 36)
 
             HStack(spacing: 8) {
-                FilterChip(
-                    title: filter.tag?.name ?? "Tag",
-                    isActive: filter.tag != nil,
-                    onClear: filter.tag != nil ? { onFilterChange(updating(filter) { $0.tag = nil }) } : nil,
-                    onTap: { pickerKind = .tag }
-                )
-                FilterChip(
-                    title: filter.performer?.name ?? "Performer",
-                    isActive: filter.performer != nil,
-                    onClear: filter.performer != nil ? { onFilterChange(updating(filter) { $0.performer = nil }) } : nil,
-                    onTap: { pickerKind = .performer }
-                )
-
-                Spacer()
+                // Outside the scrolling row, to stay within reach.
+                if filter != filter.onlyTitle {
+                    Button {
+                        onFilterChange(filter.onlyTitle)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.white)
+                    }
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) { chips }
+                }
 
                 Menu {
                     ForEach(SceneSortOption.allCases, id: \.self) { option in
@@ -99,26 +105,95 @@ struct FeedFilterBar: View {
             } catch {
                 return
             }
-            onFilterChange(updating(filter) { $0.titleQuery = titleText })
+            guard titleText != lastSentTitle else { return }
+            lastSentTitle = titleText
+            onTitleChange(titleText)
+        }
+        // The search was replaced from elsewhere (tapping a performer's name), not by typing here.
+        .onChange(of: filter.titleQuery) { _, query in
+            guard query != lastSentTitle else { return }
+            lastSentTitle = query
+            titleText = query
         }
         .sheet(item: $pickerKind) { kind in
-            TagPerformerPickerSheet(
-                kind: kind,
-                search: kind == .tag ? searchTags : searchPerformers
-            ) { option in
+            TagPerformerPickerSheet(kind: kind, search: search(for: kind)) { option in
                 switch kind {
-                case .tag: onFilterChange(updating(filter) { $0.tag = option })
-                case .performer: onFilterChange(updating(filter) { $0.performer = option })
+                case .tag:
+                    if !filter.tags.contains(option) { change { $0.tags.append(option) } }
+                case .performer: change { $0.performer = option }
+                case .studio: change { $0.studio = option }
                 }
                 pickerKind = nil
             }
         }
     }
 
-    private func updating(_ filter: SceneFeedFilter, _ mutate: (inout SceneFeedFilter) -> Void) -> SceneFeedFilter {
+    @ViewBuilder
+    private var chips: some View {
+        if let performer = filter.performer {
+            FilterChip(title: performer.name, isActive: true, onClear: { change { $0.performer = nil } }) {
+                pickerKind = .performer
+            }
+        }
+        toggleChip("À revoir", \.toReviewOnly)
+        toggleChip("Jamais vues", \.unwatchedOnly)
+        toggleChip("Favorites", \.favoritesOnly)
+        toggleChip("Sans VR", \.withoutVr)
+        durationChip
+        ForEach(filter.tags) { tag in
+            FilterChip(title: tag.name, isActive: true, onClear: { change { $0.tags.removeAll { $0 == tag } } }) {
+                pickerKind = .tag
+            }
+        }
+        FilterChip(title: filter.tags.isEmpty ? "Tag" : "+ Tag", isActive: false, onClear: nil) { pickerKind = .tag }
+        if filter.performer == nil {
+            FilterChip(title: "Performer", isActive: false, onClear: nil) { pickerKind = .performer }
+        }
+        FilterChip(
+            title: filter.studio?.name ?? "Studio",
+            isActive: filter.studio != nil,
+            onClear: filter.studio != nil ? { change { $0.studio = nil } } : nil,
+            onTap: { pickerKind = .studio }
+        )
+    }
+
+    private var durationChip: some View {
+        Menu {
+            ForEach(DurationRange.allCases, id: \.self) { range in
+                Button(range.label) { change { $0.duration = range } }
+            }
+            if filter.duration != nil {
+                Button("Toutes les durées") { change { $0.duration = nil } }
+            }
+        } label: {
+            Text(filter.duration?.label ?? "Durée")
+                .font(.caption)
+                .foregroundColor(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(filter.duration != nil ? 0.3 : 0.12))
+                .cornerRadius(14)
+        }
+    }
+
+    private func toggleChip(_ title: String, _ field: WritableKeyPath<SceneFeedFilter, Bool>) -> some View {
+        FilterChip(title: title, isActive: filter[keyPath: field], onClear: nil) {
+            change { $0[keyPath: field].toggle() }
+        }
+    }
+
+    private func search(for kind: LibraryPickerKind) -> (String) async -> [LibraryOption] {
+        switch kind {
+        case .tag: return searchTags
+        case .performer: return searchPerformers
+        case .studio: return searchStudios
+        }
+    }
+
+    private func change(_ mutate: (inout SceneFeedFilter) -> Void) {
         var updated = filter
         mutate(&updated)
-        return updated
+        onFilterChange(updated)
     }
 }
 

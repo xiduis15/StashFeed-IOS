@@ -2,6 +2,7 @@ import Foundation
 
 /// Bundles every client built from the authenticated URLSession (GraphQL, repositories). Built
 /// once after the user has entered valid server credentials. Mirrors StashSession.kt.
+@MainActor
 final class StashSession {
     let urlSession: URLSession
     let feedRepository: FeedRepository

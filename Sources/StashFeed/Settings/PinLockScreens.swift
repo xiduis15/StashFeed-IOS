@@ -68,13 +68,21 @@ struct AppLockScreen: View {
 
     @State private var entered = ""
     @State private var showError = false
+    @State private var waitSeconds = PinAttempts.remainingSeconds()
+
+    private var statusText: String {
+        if waitSeconds > 0 {
+            return String(format: "Trop d'essais, attends %d:%02d", waitSeconds / 60, waitSeconds % 60)
+        }
+        return showError ? "Code incorrect" : "Entre ton code"
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 32) {
-                Text(showError ? "Code incorrect" : "Entre ton code")
-                    .foregroundColor(showError ? .red : .white)
+                Text(statusText)
+                    .foregroundColor(showError || waitSeconds > 0 ? .red : .white)
                 PinDots(enteredCount: entered.count)
                 PinKeypad(
                     onDigit: { digit in
@@ -84,17 +92,32 @@ struct AppLockScreen: View {
                         if !entered.isEmpty { entered.removeLast() }
                     }
                 )
+                .disabled(waitSeconds > 0)
+                .opacity(waitSeconds > 0 ? 0.3 : 1)
                 if let onCancel {
                     Button("Annuler", action: onCancel)
                         .foregroundColor(.white)
                 }
             }
         }
+        .task(id: waitSeconds > 0) {
+            while waitSeconds > 0 {
+                do {
+                    try await Task.sleep(nanoseconds: 500_000_000)
+                } catch {
+                    return
+                }
+                waitSeconds = PinAttempts.remainingSeconds()
+            }
+        }
         .onChange(of: entered) { _, newValue in
-            guard newValue.count == pinLength else { return }
+            guard newValue.count == pinLength, waitSeconds == 0 else { return }
             if PinHashing.hash(newValue) == expectedHash {
+                PinAttempts.onSuccess()
                 onUnlocked()
             } else {
+                PinAttempts.onFailure()
+                waitSeconds = PinAttempts.remainingSeconds()
                 showError = true
                 Task {
                     try? await Task.sleep(nanoseconds: 400_000_000)

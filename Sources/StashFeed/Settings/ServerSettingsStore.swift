@@ -8,6 +8,10 @@ final class ServerSettingsStore: ObservableObject {
     private let baseURLKey = "base_url"
     private let randomStartKey = "random_start_enabled"
     private let isMutedKey = "is_muted"
+    private let autoAdvanceKey = "auto_advance"
+    private let prioritizeCurrentKey = "prioritize_current"
+    private let techOverlayKey = "tech_overlay"
+    private let savedWallKey = "saved_wall"
     private let apiKeyKeychainKey = "api_key"
     private let pinHashKeychainKey = "pin_hash"
     private let pinEnabledKeychainKey = "pin_lock_enabled"
@@ -51,6 +55,32 @@ final class ServerSettingsStore: ObservableObject {
     func setMuted(_ muted: Bool) {
         isMuted = muted
         defaults.set(muted, forKey: isMutedKey)
+    }
+
+    /// Go on to the next video at the end of one, instead of looping it.
+    var autoAdvance: Bool {
+        get { defaults.bool(forKey: autoAdvanceKey) }
+        set { defaults.set(newValue, forKey: autoAdvanceKey) }
+    }
+
+    /// "Connexion lente": neighbouring videos wait until the current one is well ahead.
+    var prioritizeCurrent: Bool {
+        get { defaults.bool(forKey: prioritizeCurrentKey) }
+        set { defaults.set(newValue, forKey: prioritizeCurrentKey) }
+    }
+
+    var techOverlay: Bool {
+        get { defaults.bool(forKey: techOverlayKey) }
+        set { defaults.set(newValue, forKey: techOverlayKey) }
+    }
+
+    /// Filters and sort of the wall; the defaults if nothing (or nothing readable) was saved.
+    var savedWall: SavedWall {
+        get {
+            defaults.data(forKey: savedWallKey)
+                .flatMap { try? JSONDecoder().decode(SavedWall.self, from: $0) } ?? SavedWall()
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: savedWallKey) }
     }
 
     var isPinLockEnabled: Bool {

@@ -7,6 +7,7 @@ import SwiftUI
 struct SeekBar: View {
     let progressFraction: Double
     let durationSeconds: Double?
+    let sprites: SpriteSheet?
     let onSeek: (Double) -> Void
 
     @State private var isDragging = false
@@ -14,6 +15,14 @@ struct SeekBar: View {
 
     private let thumbDiameter: CGFloat = 18
     private let thumbLift: CGFloat = 44
+
+    private let previewWidth: CGFloat = 176
+    private let previewHeight: CGFloat = 99
+
+    private var previewImage: UIImage? {
+        guard let durationSeconds else { return nil }
+        return sprites?.image(at: durationSeconds * dragFraction)
+    }
 
     /// While dragging, track the touch position directly rather than waiting for
     /// `progressFraction` to come back through the parent's seek round-trip.
@@ -38,6 +47,20 @@ struct SeekBar: View {
                 if isDragging {
                     thumb(fraction: displayFraction)
                         .position(x: geometry.size.width * displayFraction, y: -thumbLift)
+                    if let preview = previewImage {
+                        Image(uiImage: preview)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: previewWidth, height: previewHeight)
+                            .cornerRadius(6)
+                            .position(
+                                x: min(
+                                    max(geometry.size.width * displayFraction, previewWidth / 2 + 8),
+                                    geometry.size.width - previewWidth / 2 - 8
+                                ),
+                                y: -thumbLift - 34 - previewHeight / 2
+                            )
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -48,9 +71,11 @@ struct SeekBar: View {
                     .onChanged { value in
                         isDragging = true
                         dragFraction = min(max(value.location.x / geometry.size.width, 0), 1)
-                        onSeek(dragFraction)
+                        // With previews the video only moves on release; without, it is the preview.
+                        if sprites == nil { onSeek(dragFraction) }
                     }
                     .onEnded { _ in
+                        if sprites != nil { onSeek(dragFraction) }
                         isDragging = false
                     }
             )
@@ -60,7 +85,7 @@ struct SeekBar: View {
 
     private func thumb(fraction: Double) -> some View {
         VStack(spacing: 4) {
-            Text(timeLabel(fraction: fraction))
+            Text(label(fraction: fraction))
                 .font(.caption2)
                 .foregroundColor(.white)
                 .padding(.horizontal, 6)
@@ -75,9 +100,8 @@ struct SeekBar: View {
         }
     }
 
-    private func timeLabel(fraction: Double) -> String {
+    private func label(fraction: Double) -> String {
         guard let durationSeconds, durationSeconds.isFinite, durationSeconds > 0 else { return "--:--" }
-        let seconds = Int((durationSeconds * fraction).rounded())
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+        return timeLabel(seconds: durationSeconds * fraction)
     }
 }

@@ -12,17 +12,22 @@ struct VideoGridScreen: View {
     let scenes: [FeedScene]
     let isLoadingMore: Bool
     let urlSession: URLSession
+    /// Scrolls to this scene when it changes while the wall is hidden by the full-screen feed.
+    let returnTo: Int?
     let onSceneTap: (Int) -> Void
     let onApproachingEnd: (Int) -> Void
 
-    private let columnCount = 3
+    /// 3 columns on a phone held upright; more, and larger, on a tablet.
+    private let minItemSize: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 170 : 120
     private let spacing: CGFloat = 1
 
     var body: some View {
         GeometryReader { geometry in
+            let columnCount = max(3, Int(geometry.size.width / minItemSize))
             let itemSize = (geometry.size.width - spacing * CGFloat(columnCount - 1)) / CGFloat(columnCount)
             let columns = Array(repeating: GridItem(.fixed(itemSize), spacing: spacing), count: columnCount)
 
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: columns, spacing: spacing) {
                     ForEach(Array(scenes.enumerated()), id: \.element.id) { index, scene in
@@ -41,6 +46,11 @@ struct VideoGridScreen: View {
                         .tint(.white)
                         .padding()
                 }
+            }
+            .onChange(of: returnTo) { _, index in
+                guard let index, scenes.indices.contains(index) else { return }
+                proxy.scrollTo(scenes[index].id)
+            }
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -63,6 +73,11 @@ private struct GridThumbnail: View {
                 .foregroundColor(.white)
                 .lineLimit(1)
                 .padding(4)
+            if let position = scene.resumePositionSeconds, let duration = scene.durationSeconds {
+                Rectangle()
+                    .fill(Color.white)
+                    .frame(width: size * position / duration, height: 2)
+            }
         }
         .frame(width: size, height: size)
         .clipped()

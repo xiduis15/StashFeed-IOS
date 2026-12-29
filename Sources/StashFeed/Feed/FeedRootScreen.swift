@@ -12,8 +12,8 @@ private enum SettingsFlow: Identifiable {
     }
 }
 
-/// Mirrors FeedScreen.kt: grid <-> pager navigation, plus a persistent "..." menu (démarrage
-/// aléatoire, PIN, verrouiller maintenant, déconnexion) drawn as an overlay so it stays visible
+/// Mirrors FeedScreen.kt: grid <-> pager navigation, plus a persistent "..." menu (réglages de
+/// lecture, PIN, déconnexion) drawn as an overlay so it stays visible
 /// on both the wall and the full-screen player.
 struct FeedRootScreen: View {
     @ObservedObject var viewModel: FeedViewModel
@@ -26,7 +26,8 @@ struct FeedRootScreen: View {
     @State private var path = NavigationPath()
     @State private var settingsFlow: SettingsFlow?
     @State private var pinLockEnabled: Bool
-    @State private var menuExpanded = false
+    /// The video the wall goes back to when the full-screen feed closes.
+    @State private var lastPlayedIndex: Int?
 
     init(
         viewModel: FeedViewModel,
@@ -53,9 +54,11 @@ struct FeedRootScreen: View {
                         filter: viewModel.filter,
                         sortOption: viewModel.sortOption,
                         onFilterChange: { viewModel.updateFilter($0) },
+                        onTitleChange: { viewModel.updateTitleQuery($0) },
                         onSortChange: { viewModel.updateSort($0) },
                         searchTags: { await viewModel.searchTags(query: $0) },
-                        searchPerformers: { await viewModel.searchPerformers(query: $0) }
+                        searchPerformers: { await viewModel.searchPerformers(query: $0) },
+                        searchStudios: { await viewModel.searchStudios(query: $0) }
                     )
                     Group {
                         if viewModel.scenes.isEmpty {
@@ -65,7 +68,11 @@ struct FeedRootScreen: View {
                                 scenes: viewModel.scenes,
                                 isLoadingMore: viewModel.isLoadingMore,
                                 urlSession: viewModel.playerPool.urlSession,
-                                onSceneTap: { index in path.append(index) },
+                                returnTo: lastPlayedIndex,
+                                onSceneTap: { index in
+                                    lastPlayedIndex = index
+                                    path.append(index)
+                                },
                                 onApproachingEnd: { index in viewModel.onApproachingEnd(index: index) }
                             )
                         }
@@ -78,6 +85,7 @@ struct FeedRootScreen: View {
                         playerPool: viewModel.playerPool,
                         urlSession: viewModel.playerPool.urlSession,
                         isMuted: viewModel.isMuted,
+                        showTechOverlay: viewModel.techOverlay,
                         onLike: { viewModel.toggleLike(sceneId: $0) },
                         onDecrementLike: { viewModel.decrementLike(sceneId: $0) },
                         onToggleMute: { viewModel.toggleMute() },
@@ -85,6 +93,14 @@ struct FeedRootScreen: View {
                             viewModel.saveActivity(sceneId: id, resumeTimeSeconds: resume, playDurationSeconds: duration)
                         },
                         onPlayCounted: { viewModel.countPlay(sceneId: $0) },
+                        onToggleReview: { id, position in
+                            viewModel.toggleReview(sceneId: id, positionSeconds: position)
+                        },
+                        onPerformerTap: { performer in
+                            path = NavigationPath()
+                            viewModel.updateFilter(SceneFeedFilter(performer: performer), remember: false)
+                        },
+                        onClosed: { index in lastPlayedIndex = index },
                         onApproachingEnd: { index in viewModel.onApproachingEnd(index: index) }
                     )
                 }
@@ -164,6 +180,30 @@ struct FeedRootScreen: View {
                 Label(
                     viewModel.randomStartEnabled ? "Démarrage aléatoire : activé" : "Démarrage aléatoire : désactivé",
                     systemImage: "shuffle"
+                )
+            }
+            Button {
+                viewModel.toggleAutoAdvance()
+            } label: {
+                Label(
+                    viewModel.autoAdvance ? "Enchaînement automatique : activé" : "Enchaînement automatique : désactivé",
+                    systemImage: "forward.end"
+                )
+            }
+            Button {
+                viewModel.togglePrioritizeCurrent()
+            } label: {
+                Label(
+                    viewModel.prioritizeCurrent ? "Connexion lente : activé" : "Connexion lente : désactivé",
+                    systemImage: "tortoise"
+                )
+            }
+            Button {
+                viewModel.toggleTechOverlay()
+            } label: {
+                Label(
+                    viewModel.techOverlay ? "Infos techniques : activées" : "Infos techniques : désactivées",
+                    systemImage: "info.circle"
                 )
             }
             Button {

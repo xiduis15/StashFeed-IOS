@@ -14,17 +14,27 @@ targets:
     info:
       path: Generated/Info.plist
       properties:
+        CFBundleDisplayName: "Télérelève"
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: "StashFeed doit accéder à ton serveur Stash sur le réseau local."
+        NSLocalNetworkUsageDescription: "Télérelève doit accéder à ton serveur sur le réseau local."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.stashfeed.stashfeed
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.4"
-        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "2.0"
+        CURRENT_PROJECT_VERSION: "6"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     prebuildScripts:
       - name: Inject git commit hash

@@ -1,9 +1,7 @@
 import Foundation
 
-/// Raw GraphQL documents sent to the Stash server - normally kept in sync deliberately with
-/// GraphQLQueries.kt on the Android port. Filtering/sorting (findScenesFeed's `scene_filter`/
-/// `direction`, findTags, findPerformers) and the removal of the `organized` field were done
-/// iOS-first and still need porting back to Android.
+/// Raw GraphQL documents sent to the Stash server - kept in sync with
+/// GraphQLQueries.kt on the Android port.
 enum GraphQLQueries {
 
     static let findScenesFeed = """
@@ -26,14 +24,29 @@ enum GraphQLQueries {
               o_counter
               play_count
               resume_time
+              performers {
+                id
+                name
+              }
+              scene_markers {
+                id
+                primary_tag {
+                  name
+                }
+              }
               files {
+                basename
                 width
                 height
                 duration
+                bit_rate
+                video_codec
               }
               paths {
                 screenshot
                 stream
+                sprite
+                vtt
               }
               sceneStreams {
                 url
@@ -64,6 +77,66 @@ enum GraphQLQueries {
               name
             }
           }
+        }
+    """
+
+    static let findStudios = """
+        query FindStudiosForFilter($q: String!, $perPage: Int!) {
+          findStudios(filter: { q: $q, per_page: $perPage }) {
+            studios {
+              id
+              name
+            }
+          }
+        }
+    """
+
+    static let findTagByName = """
+        query FindTagByName($name: String!) {
+          findTags(tag_filter: { name: { value: $name, modifier: EQUALS } }) {
+            tags {
+              id
+              name
+            }
+          }
+        }
+    """
+
+    static let findMarkedScenes = """
+        query FindMarkedScenes($tagId: ID!, $perPage: Int!) {
+          findSceneMarkers(
+            filter: { per_page: $perPage, sort: "created_at", direction: DESC }
+            scene_marker_filter: { tags: { value: [$tagId], modifier: INCLUDES } }
+          ) {
+            scene_markers {
+              scene {
+                id
+              }
+            }
+          }
+        }
+    """
+
+    static let tagCreate = """
+        mutation CreateTag($name: String!) {
+          tagCreate(input: { name: $name }) {
+            id
+            name
+          }
+        }
+    """
+
+    static let sceneMarkerCreate = """
+        mutation CreateMarker($title: String!, $seconds: Float!, $sceneId: ID!, $tagId: ID!) {
+          sceneMarkerCreate(input: { title: $title, seconds: $seconds, scene_id: $sceneId, primary_tag_id: $tagId }) {
+            id
+          }
+        }
+    """
+
+    static let sceneMarkerDestroy = """
+        mutation DestroyMarker($id: ID!) {
+          sceneMarkerDestroy(id: $id)
         }
     """
 
