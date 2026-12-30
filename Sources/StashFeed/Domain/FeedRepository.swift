@@ -248,6 +248,7 @@ final class FeedRepository {
             oCounter: dto.o_counter ?? 0,
             playCount: dto.play_count ?? 0,
             performers: dto.performers.map { LibraryOption(id: $0.id, name: $0.name) },
+            isVr: dto.tags.contains { $0.name == "VR" },
             reviewMarkerIds: dto.scene_markers.filter { $0.primary_tag.name == reviewTag }.map(\.id)
         )
     }

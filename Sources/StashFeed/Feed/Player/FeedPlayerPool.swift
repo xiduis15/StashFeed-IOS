@@ -66,6 +66,20 @@ final class FeedPlayerPool {
         entry.player.play()
     }
 
+    /// While the VR player is open: this page's video stops playing, and loading much.
+    func suspendActive() {
+        guard let activeIndex, let entry = entries[activeIndex] else { return }
+        entry.player.pause()
+        entry.player.currentItem?.preferredForwardBufferDuration = Self.neighbourBufferSeconds
+    }
+
+    func resumeActive(at seconds: Double) {
+        guard let activeIndex, let entry = entries[activeIndex] else { return }
+        entry.player.currentItem?.preferredForwardBufferDuration = 0
+        entry.player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+        entry.player.play()
+    }
+
     /// Frees the players far from `index` and gets its neighbours ready, right away or - on a slow
     /// connection - once the current video has enough in advance.
     func prepareNeighbours(of index: Int, scenes: [FeedScene]) {

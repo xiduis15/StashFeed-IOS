@@ -19,6 +19,7 @@ struct FeedPagerScreen: View {
     let onPlayCounted: (String) -> Void
     let onToggleReview: (String, Double) -> Void
     let onPerformerTap: (LibraryOption) -> Void
+    let onOpenVr: (VrRequest) -> Void
     /// Leaving for the wall, which goes back to this scene.
     let onClosed: (Int) -> Void
     let onApproachingEnd: (Int) -> Void
@@ -45,7 +46,8 @@ struct FeedPagerScreen: View {
                             onSaveActivity: { resume, duration in onSaveActivity(scene.id, resume, duration) },
                             onPlayCounted: { onPlayCounted(scene.id) },
                             onToggleReview: { position in onToggleReview(scene.id, position) },
-                            onPerformerTap: onPerformerTap
+                            onPerformerTap: onPerformerTap,
+                            onOpenVr: onOpenVr
                         )
                         .containerRelativeFrame(.vertical)
                         .id(index)

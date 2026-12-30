@@ -24,6 +24,10 @@ enum GraphQLQueries {
               o_counter
               play_count
               resume_time
+              tags {
+                id
+                name
+              }
               performers {
                 id
                 name

@@ -24,6 +24,8 @@ struct FeedScene: Identifiable, Equatable {
     var oCounter: Int
     var playCount: Int
     let performers: [LibraryOption]
+    /// Tagged "VR" in Stash: a 180° video.
+    let isVr: Bool
     /// Stash markers that put this scene on the "À revoir" list (normally none or one).
     var reviewMarkerIds: [String]
 

@@ -226,6 +226,14 @@ final class FeedViewModel: ObservableObject {
         }
     }
 
+    func findLightVr(sceneId: String) async -> URL? {
+        await session.findLightVr(sceneId: sceneId)
+    }
+
+    func isAwayFromHome() async -> Bool {
+        await session.isAwayFromHome()
+    }
+
     func saveActivity(sceneId: String, resumeTimeSeconds: Double?, playDurationSeconds: Double) {
         if let resumeTimeSeconds { updateScene(sceneId) { $0.resumeTimeSeconds = resumeTimeSeconds } }
         Task {

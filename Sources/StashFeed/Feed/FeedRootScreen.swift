@@ -28,6 +28,9 @@ struct FeedRootScreen: View {
     @State private var pinLockEnabled: Bool
     /// The video the wall goes back to when the full-screen feed closes.
     @State private var lastPlayedIndex: Int?
+    @State private var vrRequest: VrRequest?
+    /// Counted as a view in the VR player: its page in the feed must not count it again.
+    @State private var countedInVr: String?
 
     init(
         viewModel: FeedViewModel,
@@ -94,7 +97,10 @@ struct FeedRootScreen: View {
                         onSaveActivity: { id, resume, duration in
                             viewModel.saveActivity(sceneId: id, resumeTimeSeconds: resume, playDurationSeconds: duration)
                         },
-                        onPlayCounted: { viewModel.countPlay(sceneId: $0) },
+                        onPlayCounted: { id in
+                            guard id != countedInVr else { return }
+                            viewModel.countPlay(sceneId: id)
+                        },
                         onToggleReview: { id, position in
                             viewModel.toggleReview(sceneId: id, positionSeconds: position)
                         },
@@ -102,7 +108,11 @@ struct FeedRootScreen: View {
                             path = NavigationPath()
                             viewModel.updateFilter(SceneFeedFilter(performer: performer), remember: false)
                         },
-                        onClosed: { index in lastPlayedIndex = index },
+                        onOpenVr: { vrRequest = $0 },
+                        onClosed: { index in
+                            lastPlayedIndex = index
+                            countedInVr = nil
+                        },
                         onApproachingEnd: { index in viewModel.onApproachingEnd(index: index) }
                     )
                 }
@@ -112,6 +122,31 @@ struct FeedRootScreen: View {
             settingsMenu
                 .padding(.top, 8)
                 .padding(.trailing, 8)
+
+            // Not a full screen cover: that would sit above the PIN screen.
+            if let vrRequest {
+                VrPlayerScreen(
+                    request: vrRequest,
+                    isMuted: viewModel.isMuted,
+                    findLight: { await viewModel.findLightVr(sceneId: vrRequest.scene.id) },
+                    isAway: { await viewModel.isAwayFromHome() },
+                    onPlayCounted: {
+                        countedInVr = vrRequest.scene.id
+                        viewModel.countPlay(sceneId: vrRequest.scene.id)
+                    },
+                    onSaveActivity: { resume, watched in
+                        viewModel.saveActivity(
+                            sceneId: vrRequest.scene.id,
+                            resumeTimeSeconds: resume,
+                            playDurationSeconds: watched
+                        )
+                    },
+                    onClose: { position in
+                        self.vrRequest = nil
+                        viewModel.playerPool.resumeActive(at: position)
+                    }
+                )
+            }
         }
         .fullScreenCover(item: $settingsFlow) { flow in
             switch flow {
@@ -137,6 +172,7 @@ struct FeedRootScreen: View {
             }
         }
         .onChange(of: resetSignal) { _, _ in
+            vrRequest = nil
             path = NavigationPath()
             viewModel.playerPool.releaseAll()
         }

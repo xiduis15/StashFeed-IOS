@@ -13,6 +13,7 @@ final class PlayerObserver: ObservableObject {
     /// Called once, when the video has really played for 10 seconds.
     var onTenSecondsPlayed: (() -> Void)?
     private var totalWatchedSeconds: Double = 0
+    var hasPlayedTenSeconds: Bool { totalWatchedSeconds >= 10 }
 
     /// Time really spent playing (pauses, buffering and seeks excluded) and last known position.
     private var watchedSeconds: Double = 0

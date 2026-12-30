@@ -27,6 +27,7 @@ struct SceneDTO: Decodable {
     let o_counter: Int?
     let play_count: Int?
     let resume_time: Double?
+    let tags: [TagDTO]
     let performers: [PerformerDTO]
     let scene_markers: [SceneMarkerDTO]
     let files: [VideoFileDTO]

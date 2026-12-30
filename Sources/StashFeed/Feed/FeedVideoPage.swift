@@ -24,6 +24,7 @@ struct FeedVideoPage: View {
     let onPlayCounted: () -> Void
     let onToggleReview: (Double) -> Void
     let onPerformerTap: (LibraryOption) -> Void
+    let onOpenVr: (VrRequest) -> Void
 
     @StateObject private var observer = PlayerObserver()
     @State private var showLikeBurst = false
@@ -52,7 +53,8 @@ struct FeedVideoPage: View {
         onSaveActivity: @escaping (Double?, Double) -> Void,
         onPlayCounted: @escaping () -> Void,
         onToggleReview: @escaping (Double) -> Void,
-        onPerformerTap: @escaping (LibraryOption) -> Void
+        onPerformerTap: @escaping (LibraryOption) -> Void,
+        onOpenVr: @escaping (VrRequest) -> Void
     ) {
         self.scene = scene
         self.isActive = isActive
@@ -68,6 +70,7 @@ struct FeedVideoPage: View {
         self.onPlayCounted = onPlayCounted
         self.onToggleReview = onToggleReview
         self.onPerformerTap = onPerformerTap
+        self.onOpenVr = onOpenVr
         // Portrait videos start filling the screen (crop), landscape ones start fitted -
         // matches the previous fixed behaviour; the center double-tap (see `handleDoubleTap`)
         // now lets the viewer flip this per video.
@@ -328,6 +331,9 @@ struct FeedVideoPage: View {
                     observer.progressFraction = 0
                 }
             }
+            if scene.isVr {
+                chip("VR 180°") { openVr() }
+            }
             HStack(spacing: 8) {
                 ForEach(scene.performers.prefix(3)) { performer in
                     chip(performer.name) { onPerformerTap(performer) }
@@ -337,6 +343,19 @@ struct FeedVideoPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .padding(.leading, 16)
         .padding(.trailing, 80)
+    }
+
+    private func openVr() {
+        let position = player.currentTime().seconds
+        resumedFrom = nil
+        pauseIndicatorPhase = .hidden
+        playerPool.suspendActive()
+        saveWatchedActivity()
+        onOpenVr(VrRequest(
+            scene: scene,
+            positionSeconds: position.isFinite ? max(position, 0) : 0,
+            viewCounted: observer.hasPlayedTenSeconds
+        ))
     }
 
     private func chip(_ text: String, action: @escaping () -> Void) -> some View {
